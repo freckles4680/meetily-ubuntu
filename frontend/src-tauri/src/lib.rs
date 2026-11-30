@@ -395,35 +395,28 @@ fn get_transcription_status() -> TranscriptionStatus {
     }
 }
 
+/// Extensions `read_audio_file` may return. The command takes a path from the
+/// webview, so it must not be usable as a general-purpose file reader.
+const READABLE_AUDIO_EXTENSIONS: &[&str] = &[
+    "mp4", "m4a", "wav", "mp3", "flac", "ogg", "opus", "aac", "webm", "mkv", "mov", "wma",
+];
+
 #[tauri::command]
 fn read_audio_file(file_path: String) -> Result<Vec<u8>, String> {
-    match std::fs::read(&file_path) {
-        Ok(data) => Ok(data),
-        Err(e) => Err(format!("Failed to read audio file: {}", e)),
+    // Resolve symlinks first so the extension check applies to the real file.
+    let path = std::fs::canonicalize(&file_path)
+        .map_err(|e| format!("Failed to read audio file: {}", e))?;
+    let is_audio = path
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .map(|ext| READABLE_AUDIO_EXTENSIONS.contains(&ext.to_ascii_lowercase().as_str()))
+        .unwrap_or(false);
+    if !is_audio || !path.is_file() {
+        return Err("Failed to read audio file: not a supported audio file".to_string());
     }
+    std::fs::read(&path).map_err(|e| format!("Failed to read audio file: {}", e))
 }
 
-#[tauri::command]
-async fn save_transcript(file_path: String, content: String) -> Result<(), String> {
-    log_info!("Saving transcript");
-
-    // Ensure parent directory exists
-    if let Some(parent) = std::path::Path::new(&file_path).parent() {
-        if !parent.exists() {
-            std::fs::create_dir_all(parent)
-                .map_err(|e| format!("Failed to create directory: {}", e))?;
-        }
-    }
-
-    // Write content to file
-    std::fs::write(&file_path, content)
-        .map_err(|e| format!("Failed to write transcript: {}", e))?;
-
-    log_info!("Transcript saved successfully");
-    Ok(())
-}
-
-// Audio level monitoring commands
 #[tauri::command]
 async fn start_audio_level_monitoring<R: Runtime>(
     app: AppHandle<R>,
@@ -735,7 +728,6 @@ pub fn run() {
             is_recording,
             get_transcription_status,
             read_audio_file,
-            save_transcript,
             doodle::doodle_sync,
             analytics::commands::init_analytics,
             analytics::commands::disable_analytics,
@@ -1050,5 +1042,38 @@ mod tests {
         .unwrap();
 
         assert_eq!(logger, ("stream", false));
+    }
+}
+
+#[cfg(test)]
+mod read_audio_file_tests {
+    use super::read_audio_file;
+
+    #[test]
+    fn reads_audio_files_and_rejects_everything_else() {
+        let dir = tempfile::tempdir().unwrap();
+        let audio = dir.path().join("clip.WAV");
+        let secret = dir.path().join("id_rsa");
+        std::fs::write(&audio, b"audio").unwrap();
+        std::fs::write(&secret, b"secret").unwrap();
+
+        assert_eq!(
+            read_audio_file(audio.to_string_lossy().into_owned()).unwrap(),
+            b"audio"
+        );
+        assert!(read_audio_file(secret.to_string_lossy().into_owned()).is_err());
+        assert!(read_audio_file(dir.path().join("missing.wav").to_string_lossy().into_owned()).is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn rejects_audio_named_symlink_to_other_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let secret = dir.path().join("id_rsa");
+        let link = dir.path().join("clip.wav");
+        std::fs::write(&secret, b"secret").unwrap();
+        std::os::unix::fs::symlink(&secret, &link).unwrap();
+
+        assert!(read_audio_file(link.to_string_lossy().into_owned()).is_err());
     }
 }
