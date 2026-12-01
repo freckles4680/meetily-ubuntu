@@ -44,6 +44,44 @@ A privacy-first AI meeting assistant that captures, transcribes, and summarizes 
 
 ---
 
+## About this fork
+
+This is an unofficial fork of [Meetily](https://github.com/Zackriya-Solutions/meetily) for people who run it on Ubuntu with an NVIDIA GPU, or who want transcription handled by their own model server. It is not affiliated with or supported by Zackriya Solutions. Everything below this section is the upstream README, and its download links, installer and badges refer to upstream's builds.
+
+### Why it exists
+
+Upstream ships installers for Windows and macOS and leaves Linux GPU acceleration as a build-from-source exercise that needs the CUDA toolkit. Transcription there is limited to the built-in Whisper and Parakeet models. This fork removes both limits:
+
+- **A ready-made CUDA package for Ubuntu**, so GPU transcription needs only the NVIDIA driver.
+- **Transcription through any OpenAI-compatible API**, so you can use a speech model served on your own GPU (or a hosted one) in place of the built-in engines.
+
+### What is different from upstream
+
+| Area | Change |
+| --- | --- |
+| **Transcription options** | New "OpenAI-compatible API" transcription provider. Speech is sent to `{base URL}/audio/transcriptions` on a server you choose: llama.cpp's `llama-server`, vLLM, faster-whisper-server, OpenAI, and similar. It works for live recording, Retranscribe and Import Audio, and no local Whisper or Parakeet model is loaded while it is selected. Settings include a connection test and a notice when the address is not on your own machine. Output markup from Qwen3-ASR served by llama.cpp is cleaned up. |
+| **NVIDIA GPU (CUDA) on Ubuntu** | A second `.deb`, versioned `<version>+cuda`, runs Whisper transcription and local summaries on the GPU. The CUDA runtime libraries are bundled, so the machine needs only the NVIDIA driver (570 or newer), not the CUDA toolkit. Built for GeForce 16/20 series through 50 series and the matching workstation cards. |
+| **GPU visibility** | Settings → Transcription and the Retranscribe dialog show "Runs on: ..." so you can tell whether the GPU is in use. `scripts/check_nvidia_gpu.py` checks the driver, GPU and installed libraries. |
+| **Ubuntu packaging** | The "Ubuntu Package" GitHub Actions workflow builds the CPU `.deb` and AppImage and the CUDA `.deb` without any local build tools. The bundled ffmpeg is installed as `meetily-ffmpeg`, so the package no longer overwrites the system's `/usr/bin/ffmpeg`. |
+| **Local builds** | `tauri build` no longer fails on machines without the updater signing key. |
+| **Updates** | The in-app updater points at this fork's releases, not upstream's. Signed update packages are not published yet, so update by installing a newer `.deb`. |
+
+Summaries are unchanged from upstream: they already support Ollama, the built-in model, cloud providers, and a custom OpenAI-compatible server.
+
+### Getting it
+
+- **Packages:** download them from this repository's [Releases](../../releases) when a release has been published, or from the artifacts of an [Ubuntu Package workflow run](../../actions/workflows/ubuntu-package.yml). Do not use the one-line installer further down; it installs upstream's build.
+- **Install and requirements:** see [Building on Linux](docs/building_in_linux.md), which covers the CPU and CUDA packages, driver setup, and building from source.
+
+### Limitations
+
+- Parakeet always runs on the CPU. To use the GPU with the built-in engines, pick a Whisper model.
+- The CUDA package does not start without the NVIDIA driver; use the CPU package on such machines.
+- With the OpenAI-compatible API provider, audio is sent to the server you configure. It stays on your machine only if that server does.
+- Only Ubuntu on x86_64 is built and tested here. For Windows and macOS, use upstream.
+
+---
+
 > **Meetily PRO Upgrade Offer** - Meetily PRO is available for users who need speaker identification, API, MCP and other integrations, advanced exports, custom summary workflows, and team-ready features. Use coupon code **LAUNCH20** for **20% off** until the next Meetily Community Edition release. Pro adds speaker identification (who said what), custom summary templates, PDF/DOCX export, and MCP, CLI and webhook integrations. [Explore Meetily PRO →](https://meetily.ai/pro/)
 
 ---
@@ -51,6 +89,7 @@ A privacy-first AI meeting assistant that captures, transcribes, and summarizes 
 <details>
 <summary>Table of Contents</summary>
 
+- [About this fork](#about-this-fork)
 - [Introduction](#introduction)
 - [Why Meetily?](#why-meetily)
 - [Features](#features)
